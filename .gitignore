@@ -4,6 +4,7 @@ sessions/
 preview.jpg
 outputs/CatLapse/sessions/
 outputs/CatLapse/preview.jpg
+outputs/
 outputs/CatLapse/Catlapse.json
 *.pyc
 
