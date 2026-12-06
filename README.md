@@ -10,6 +10,7 @@ CatLapse is a small Windows study-timelapse recorder with a cat-themed interface
 - Safe timestamped sessions with numbered JPG frames and atomic temp-file saves.
 - Pause/resume, recovery from existing sessions, disk-space checks, and MP4 export through FFmpeg.
 - Separate capture interval and playback FPS controls; defaults to 10 seconds / 24 fps.
+- Optional Current Task focus card with large adaptive text, subnotes, timer, and local autosave.
 - Blue paper-style cat theme, transparent multi-size icon, no audio, streaming, or cloud upload.
 
 ## Run locally

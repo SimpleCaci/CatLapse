@@ -9,6 +9,7 @@ import subprocess
 import threading
 import time
 import tkinter as tk
+import tkinter.font as tkfont
 from tkinter import filedialog, messagebox, ttk
 from PIL import Image, ImageTk
 
@@ -131,6 +132,13 @@ class CatLapse(tk.Tk):
         self.paused = False
         self.stop_event = threading.Event()
         self.worker = None
+        self.focus_card = None
+        self.focus_task = ""
+        self.focus_subnote = ""
+        self.focus_task_box = None
+        self.focus_subnote_box = None
+        self.focus_task_font = None
+        self.focus_subnote_font = None
         self.ffmpeg = next(ffmpeg_candidates(), None)
         self.build_style()
         self.build_ui()
@@ -159,6 +167,7 @@ class CatLapse(tk.Tk):
         top = ttk.Frame(self); top.pack(fill="x", padx=24, pady=(20, 8))
         ttk.Label(top, text="CatLapse", style="Title.TLabel").pack(side="left")
         ttk.Label(top, text="study timelapses, one frame at a time", style="Muted.TLabel").pack(side="left", padx=14, pady=(9, 0))
+        ttk.Button(top, text="Current Task", command=self.open_focus_card).pack(side="right", padx=4)
         ttk.Button(top, text="Open Save Folder", command=self.open_save_folder).pack(side="right", padx=4)
         ttk.Button(top, text="Refresh", command=self.refresh_all).pack(side="right")
 
@@ -363,12 +372,89 @@ class CatLapse(tk.Tk):
         try: return json.loads((self.session / "session.json").read_text(encoding="utf-8")).get("fps", int(self.fps.get()))
         except Exception: return int(self.fps.get())
 
+    def open_focus_card(self):
+        if self.focus_card and self.focus_card.winfo_exists():
+            self.focus_card.deiconify(); self.focus_card.lift(); return
+        self.focus_card = tk.Toplevel(self)
+        self.focus_card.title("CatLapse — Current Task")
+        self.focus_card.geometry("900x560")
+        self.focus_card.minsize(520, 360)
+        self.focus_card.configure(bg="#202b36")
+        self.focus_card.protocol("WM_DELETE_WINDOW", self.close_focus_card)
+        self.focus_card.bind("<Configure>", lambda _e: self.fit_focus_text())
+        saved = self.load_focus_notes()
+        self.focus_task = saved.get("task", "")
+        self.focus_subnote = saved.get("subnote", "")
+        header = tk.Frame(self.focus_card, bg="#202b36")
+        header.pack(fill="x", padx=34, pady=(28, 6))
+        tk.Label(header, text="CURRENT TASK", bg="#202b36", fg=YELLOW, font=("Segoe UI", 11, "bold")).pack(side="left")
+        tk.Label(header, text="autosaves locally", bg="#202b36", fg="#9fb0bf", font=("Segoe UI", 9)).pack(side="right")
+        body = tk.Frame(self.focus_card, bg="#202b36")
+        body.pack(fill="both", expand=True, padx=34, pady=(0, 12))
+        self.focus_task_font = tkfont.Font(family="Segoe UI", size=54, weight="bold")
+        self.focus_task_box = tk.Text(body, bg="#202b36", fg="#f3f7fb", insertbackground=YELLOW, relief="flat", wrap="word", bd=0, height=4, font=self.focus_task_font, padx=0, pady=4)
+        self.focus_task_box.pack(fill="both", expand=True)
+        self.focus_task_box.insert("1.0", self.focus_task)
+        self.focus_task_box.bind("<KeyRelease>", lambda _e: self.focus_changed())
+        self.focus_subnote_font = tkfont.Font(family="Segoe UI", size=18)
+        self.focus_subnote_box = tk.Text(body, bg="#2c3a47", fg="#d8e4ee", insertbackground=YELLOW, relief="flat", wrap="word", bd=0, height=3, font=self.focus_subnote_font, padx=16, pady=12)
+        self.focus_subnote_box.pack(fill="x", pady=(12, 0))
+        self.focus_subnote_box.insert("1.0", self.focus_subnote)
+        self.focus_subnote_box.bind("<KeyRelease>", lambda _e: self.focus_changed())
+        footer = tk.Frame(self.focus_card, bg="#202b36")
+        footer.pack(fill="x", padx=34, pady=(0, 24))
+        tk.Label(footer, text="SUBNOTE", bg="#202b36", fg="#9fb0bf", font=("Segoe UI", 9, "bold")).pack(side="left")
+        tk.Label(footer, textvariable=self.elapsed, bg="#202b36", fg=BLUE_ACTIVE, font=("Segoe UI", 18, "bold")).pack(side="right")
+        self.fit_focus_text()
+        self.focus_autosave()
+
+    def fit_focus_text(self):
+        if not self.focus_task_box or not self.focus_task_font: return
+        text = self.focus_task_box.get("1.0", "end-1c").strip()
+        width = max(self.focus_card.winfo_width() - 90, 420)
+        chars_per_line = max(width // 28, 18)
+        lines = max(1, (len(text) // chars_per_line) + 1)
+        size = max(22, min(58, int(58 - max(0, len(text) - 35) / 18 - max(0, lines - 3) * 5)))
+        self.focus_task_font.configure(size=size)
+
+    def focus_changed(self):
+        self.fit_focus_text()
+        self.save_focus_notes()
+
+    def focus_autosave(self):
+        if self.focus_card and self.focus_card.winfo_exists():
+            self.save_focus_notes()
+            self.focus_card.after(1000, self.focus_autosave)
+
+    def focus_notes_path(self):
+        return (self.session / "focus_notes.json") if self.session else (ROOT / "focus_notes.json")
+
+    def load_focus_notes(self):
+        path = self.focus_notes_path()
+        try: return json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError): return {}
+
+    def save_focus_notes(self):
+        if not self.focus_task_box or not self.focus_subnote_box: return
+        data = {"task": self.focus_task_box.get("1.0", "end-1c").strip(), "subnote": self.focus_subnote_box.get("1.0", "end-1c").strip(), "updated": dt.datetime.now().isoformat(timespec="seconds")}
+        path = self.focus_notes_path(); temp = path.with_suffix(".tmp")
+        try:
+            temp.write_text(json.dumps(data, indent=2), encoding="utf-8"); temp.replace(path)
+        except OSError:
+            pass
+
+    def close_focus_card(self):
+        self.save_focus_notes()
+        if self.focus_card: self.focus_card.destroy()
+        self.focus_card = None
+
     def tick(self):
         if self.running and self.session: self.after(1000, self.tick); return
         self.after(1000, self.tick)
 
     def close(self):
         if self.running and not messagebox.askyesno(APP_NAME, "Stop this capture and close CatLapse?"): return
+        self.close_focus_card()
         self.stop_event.set(); self.destroy()
 
 
