@@ -1,0 +1,9 @@
+__pycache__/
+.pytest_cache/
+sessions/
+preview.jpg
+outputs/CatLapse/sessions/
+outputs/CatLapse/preview.jpg
+outputs/CatLapse/Catlapse.json
+*.pyc
+
