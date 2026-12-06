@@ -139,6 +139,11 @@ class CatLapse(tk.Tk):
         self.focus_subnote_box = None
         self.focus_task_font = None
         self.focus_subnote_font = None
+        self.focus_timer = tk.StringVar(value="00:00:00")
+        self.focus_timer_running = False
+        self.focus_timer_started = 0.0
+        self.focus_timer_total = 0.0
+        self.focus_timer_button = None
         self.ffmpeg = next(ffmpeg_candidates(), None)
         self.build_style()
         self.build_ui()
@@ -409,9 +414,13 @@ class CatLapse(tk.Tk):
         footer = tk.Frame(self.focus_card, bg="#18232d")
         footer.pack(fill="x", padx=52, pady=(0, 28))
         tk.Label(footer, text="Click the text to edit · autosaves in the background", bg="#18232d", fg="#718697", font=("Segoe UI", 9)).pack(side="left")
-        tk.Label(footer, textvariable=self.elapsed, bg="#18232d", fg=BLUE_ACTIVE, font=("Segoe UI", 18, "bold")).pack(side="right")
+        tk.Button(footer, text="Next Task", command=self.next_focus_task, bg="#2c3a47", fg="#d8e4ee", activebackground=BLUE, activeforeground="white", relief="flat", bd=0, padx=12, pady=6).pack(side="right", padx=(8, 0))
+        self.focus_timer_button = tk.Button(footer, text="Start Timer", command=self.toggle_focus_timer, bg=BLUE, fg="white", activebackground=BLUE_ACTIVE, relief="flat", bd=0, padx=12, pady=6)
+        self.focus_timer_button.pack(side="right", padx=(8, 0))
+        tk.Label(footer, textvariable=self.focus_timer, bg="#18232d", fg=BLUE_ACTIVE, font=("Segoe UI", 18, "bold")).pack(side="right", padx=(0, 10))
         self.fit_focus_text()
         self.focus_autosave()
+        self.focus_timer_tick()
 
     def fit_focus_text(self):
         if not self.focus_task_box or not self.focus_task_font: return
@@ -432,6 +441,47 @@ class CatLapse(tk.Tk):
         if self.focus_card and self.focus_card.winfo_exists():
             self.save_focus_notes()
             self.focus_card.after(1000, self.focus_autosave)
+
+    def toggle_focus_timer(self):
+        if self.focus_timer_running:
+            self.focus_timer_total += time.time() - self.focus_timer_started
+            self.focus_timer_running = False
+            self.focus_timer_button.configure(text="Resume Timer")
+        else:
+            self.focus_timer_started = time.time()
+            self.focus_timer_running = True
+            self.focus_timer_button.configure(text="Pause Timer")
+
+    def focus_timer_tick(self):
+        if not self.focus_card or not self.focus_card.winfo_exists(): return
+        total = self.focus_timer_total + (time.time() - self.focus_timer_started if self.focus_timer_running else 0)
+        self.focus_timer.set(human_time(total))
+        self.focus_card.after(500, self.focus_timer_tick)
+
+    def next_focus_task(self):
+        self.save_focus_notes()
+        task = self.focus_task_box.get("1.0", "end-1c").strip()
+        subnote = self.focus_subnote_box.get("1.0", "end-1c").strip()
+        if task or subnote:
+            path = self.focus_notes_path().with_name("task_history.json")
+            try:
+                history = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+            except (OSError, json.JSONDecodeError):
+                history = []
+            history.append({"task": task, "subnote": subnote, "completed": dt.datetime.now().isoformat(timespec="seconds")})
+            temp = path.with_suffix(".tmp")
+            try:
+                temp.write_text(json.dumps(history[-50:], indent=2), encoding="utf-8"); temp.replace(path)
+            except OSError:
+                pass
+        self.focus_task_box.delete("1.0", "end")
+        self.focus_subnote_box.delete("1.0", "end")
+        self.focus_timer_total = 0.0
+        self.focus_timer_started = time.time()
+        self.focus_timer_running = False
+        self.focus_timer_button.configure(text="Start Timer")
+        self.focus_timer.set("00:00:00")
+        self.focus_changed()
 
     def focus_notes_path(self):
         return (self.session / "focus_notes.json") if self.session else (ROOT / "focus_notes.json")
