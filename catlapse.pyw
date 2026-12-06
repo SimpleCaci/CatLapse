@@ -393,7 +393,8 @@ class CatLapse(tk.Tk):
         header = tk.Frame(self.focus_card, bg="#18232d")
         header.pack(fill="x", padx=52, pady=(34, 0))
         tk.Label(header, text="CURRENT TASK", bg="#18232d", fg=YELLOW, font=("Segoe UI", 10, "bold")).pack(side="left")
-        tk.Label(header, text="local notes · no cloud upload", bg="#18232d", fg="#8ea2b3", font=("Segoe UI", 9)).pack(side="right")
+        tk.Label(header, text="FOCUS MODE", bg="#18232d", fg="#8ea2b3", font=("Segoe UI", 9, "bold")).pack(side="right")
+        tk.Frame(self.focus_card, bg=BLUE, height=2).pack(fill="x", padx=52, pady=(10, 0))
         body = tk.Frame(self.focus_card, bg="#18232d")
         body.pack(fill="both", expand=True, padx=52, pady=(4, 18))
         self.focus_task_font = tkfont.Font(family="Segoe UI", size=58, weight="bold")
@@ -403,14 +404,15 @@ class CatLapse(tk.Tk):
         self.focus_task_box.tag_configure("center", justify="center")
         self.focus_task_box.tag_add("center", "1.0", "end")
         self.focus_task_box.bind("<KeyRelease>", lambda _e: self.focus_changed())
-        self.focus_subnote_font = tkfont.Font(family="Segoe UI", size=18)
+        self.focus_subnote_font = tkfont.Font(family="Segoe UI", size=19)
         note_frame = tk.Frame(body, bg="#243544", padx=18, pady=10)
         note_frame.pack(fill="x", pady=(8, 0))
         tk.Label(note_frame, text="SUBNOTE", bg="#243544", fg="#8ea2b3", font=("Segoe UI", 8, "bold")).pack(anchor="w")
-        self.focus_subnote_box = tk.Text(note_frame, bg="#243544", fg="#d8e4ee", insertbackground=YELLOW, relief="flat", wrap="word", bd=0, height=2, font=self.focus_subnote_font, padx=0, pady=4, undo=True)
+        self.focus_subnote_box = tk.Text(note_frame, bg="#243544", fg="#d8e4ee", insertbackground=YELLOW, relief="flat", wrap="word", bd=0, height=1, font=self.focus_subnote_font, padx=0, pady=4, undo=True)
         self.focus_subnote_box.pack(fill="x")
         self.focus_subnote_box.insert("1.0", self.focus_subnote)
-        self.focus_subnote_box.bind("<KeyRelease>", lambda _e: self.focus_changed())
+        self.focus_subnote_box.bind("<KeyRelease>", lambda _e: (self.resize_subnote(), self.focus_changed()))
+        self.resize_subnote()
         footer = tk.Frame(self.focus_card, bg="#18232d")
         footer.pack(fill="x", padx=52, pady=(0, 28))
         tk.Label(footer, text="Click the text to edit · autosaves in the background", bg="#18232d", fg="#718697", font=("Segoe UI", 9)).pack(side="left")
@@ -436,6 +438,11 @@ class CatLapse(tk.Tk):
     def focus_changed(self):
         self.fit_focus_text()
         self.save_focus_notes()
+
+    def resize_subnote(self):
+        if not self.focus_subnote_box: return
+        line_count = int(self.focus_subnote_box.index("end-1c").split(".")[0])
+        self.focus_subnote_box.configure(height=max(1, min(4, line_count)))
 
     def focus_autosave(self):
         if self.focus_card and self.focus_card.winfo_exists():
