@@ -27,6 +27,7 @@ BLUE_ACTIVE = "#79a9d8"
 YELLOW = "#f2c55c"
 TEAL = "#45c4bf"
 RED = "#f18a80"
+MUTEX_NAME = "Local\\CatLapse-SingleInstance"
 
 user32 = ctypes.windll.user32
 user32.EnumWindows.argtypes = [ctypes.WINFUNCTYPE(ctypes.c_bool, wt.HWND, wt.LPARAM), wt.LPARAM]
@@ -37,6 +38,12 @@ user32.IsIconic.argtypes = [wt.HWND]
 user32.GetWindowRect.argtypes = [wt.HWND, ctypes.POINTER(wt.RECT)]
 user32.GetDC.argtypes = [wt.HWND]
 user32.ReleaseDC.argtypes = [wt.HWND, wt.HDC]
+kernel32 = ctypes.windll.kernel32
+kernel32.CreateMutexW.argtypes = [wt.LPVOID, wt.BOOL, wt.LPCWSTR]
+kernel32.CreateMutexW.restype = wt.HANDLE
+kernel32.GetLastError.restype = wt.DWORD
+kernel32.ReleaseMutex.argtypes = [wt.HANDLE]
+kernel32.CloseHandle.argtypes = [wt.HANDLE]
 
 class MONITORINFO(ctypes.Structure):
     _fields_ = [("cbSize", wt.DWORD), ("rcMonitor", wt.RECT), ("rcWork", wt.RECT), ("dwFlags", wt.DWORD)]
@@ -106,6 +113,20 @@ def ffmpeg_candidates():
 
 def human_time(seconds):
     return str(dt.timedelta(seconds=int(seconds)))
+
+
+def acquire_instance_mutex():
+    handle = kernel32.CreateMutexW(None, True, MUTEX_NAME)
+    if not handle or kernel32.GetLastError() == 183:
+        if handle: kernel32.CloseHandle(handle)
+        return None
+    return handle
+
+
+def release_instance_mutex(handle):
+    if handle:
+        kernel32.ReleaseMutex(handle)
+        kernel32.CloseHandle(handle)
 
 
 class CatLapse(tk.Tk):
@@ -523,4 +544,9 @@ class CatLapse(tk.Tk):
 
 
 if __name__ == "__main__":
-    app = CatLapse(); app.update_estimate(); app.mainloop()
+    _mutex = acquire_instance_mutex()
+    if _mutex:
+        try:
+            app = CatLapse(); app.update_estimate(); app.mainloop()
+        finally:
+            release_instance_mutex(_mutex)
