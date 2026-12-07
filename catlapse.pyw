@@ -88,11 +88,16 @@ def ffmpeg_candidates():
         p = shutil.which(name)
         if p:
             candidates.append(Path(p))
-    local = Path(os.environ.get("LOCALAPPDATA", ""))
-    candidates += [local / "Microsoft" / "WinGet" / "Links" / "ffmpeg.exe",
+    profiles = [Path(os.environ.get("LOCALAPPDATA", "")), Path(os.environ.get("USERPROFILE", str(Path.home()))) / "AppData" / "Local"]
+    profiles = list(dict.fromkeys(p for p in profiles if str(p)))
+    for local in profiles:
+        candidates += [local / "Microsoft" / "WinGet" / "Links" / "ffmpeg.exe",
+                       local / "Microsoft" / "WinGet" / "Packages" / "Gyan.FFmpeg.Shared_Microsoft.Winget.Source_8wekyb3d8bbwe" / "ffmpeg-9.1-full_build-shared" / "bin" / "ffmpeg.exe",
+                       local / "Microsoft" / "WinGet" / "Packages" / "Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe" / "ffmpeg-9.1-full_build" / "bin" / "ffmpeg.exe"]
+    candidates += [
                    Path(os.environ.get("ProgramFiles", "C:\\Program Files")) / "ffmpeg" / "bin" / "ffmpeg.exe",
                    Path(os.environ.get("ProgramFiles", "C:\\Program Files")) / "FFmpeg" / "bin" / "ffmpeg.exe"]
-    roots = [local / "Microsoft" / "WinGet" / "Packages",
+    roots = [local / "Microsoft" / "WinGet" / "Packages" for local in profiles] + [
              Path(os.environ.get("ProgramFiles", "C:\\Program Files")) / "WinGet" / "Packages"]
     for root in roots:
         if root.exists():
